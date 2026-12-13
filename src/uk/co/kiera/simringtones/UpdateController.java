@@ -51,6 +51,8 @@ final class UpdateController {
                 message=downloaded?"Update ready to install.":tag+" is available.";
             }
         }
+        // The cached APK is no longer needed once that version is installed.
+        if(available==null) discardDownload();
     }
     void saveState(Bundle state) {
         if(available==null) return;
@@ -98,8 +100,9 @@ final class UpdateController {
                 ui(()->{
                     boolean same=available!=null&&release!=null&&available.digest.equals(release.digest);
                     available=release; downloaded=downloaded&&same; busy=false;
+                    if(!same) discardDownload();
                     SharedPreferences.Editor saved=preferences.edit();
-                    if(release==null) saved.remove("tag").remove("url").remove("digest").remove("notes").remove("size").remove("downloaded_digest");
+                    if(release==null) saved.remove("tag").remove("url").remove("digest").remove("notes").remove("size");
                     else saved.putString("tag",release.tag).putString("url",release.url).putString("digest",release.digest).putString("notes",release.notes).putLong("size",release.size);
                     saved.apply();
                     message=release==null?"Up to date ("+currentVersion+").":release.tag+" is available.";
@@ -108,6 +111,10 @@ final class UpdateController {
                 ui(()->{ busy=false; message="Update check failed. Check your connection."; });
             }
         });
+    }
+    private void discardDownload() {
+        preferences.edit().remove("downloaded_digest").apply();
+        cachedApk().delete();
     }
     private File cachedApk() { return new File(activity.getCacheDir(),"updates/update.apk"); }
     private void download() {
