@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.3 — 13 December 2026
+
+### Changed
+
+- **Preview ringtone** changes to **Stop preview** while a preview is playing.
+- Disabled buttons are now dimmed.
+
+### Fixed
+
+- Screen reader focus no longer jumps away when you return from the sound picker, Android settings or the installer, or when you choose **Refresh SIMs**.
+- Saving a ringtone is announced once instead of twice, and repeated messages are read out again.
+- Previewing a different SIM while another preview is playing now plays the new SIM straight away.
+- Voice control commands work with every button, because each spoken label now includes the button's visible text.
+- A downloaded update is deleted once it's installed or a newer release replaces it.
+
 ## 0.3.2 — 4 November 2026
 
 A simpler interface with less repeated guidance.
