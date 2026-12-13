@@ -81,7 +81,7 @@ final class UpdateController {
         action.setVisibility(available==null?View.GONE:View.VISIBLE);
         action.setEnabled(!busy);
         action.setText(downloaded?"Install update":"Download update");
-        action.setContentDescription(downloaded?"Install SIM Ringtones update":"Download SIM Ringtones update");
+        action.setContentDescription(downloaded?"Install update":"Download update");
         notes.setText(available==null?"":available.notes);
         notes.setVisibility(available==null||available.notes.isEmpty()?View.GONE:View.VISIBLE);
     }
