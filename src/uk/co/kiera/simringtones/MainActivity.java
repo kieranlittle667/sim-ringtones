@@ -29,6 +29,8 @@ public class MainActivity extends Activity {
     private final Map<PhoneAccountHandle,TextView> currentLabels=new HashMap<>();
     private final Handler handler=new Handler(Looper.getMainLooper());
     private Ringtone playing;
+    private PhoneAccountHandle playingFor;
+    private final Map<PhoneAccountHandle,Button> previewButtons=new HashMap<>();
     private PhoneAccountHandle pending;
     private String pendingLabel;
     private String statusText="";
@@ -115,7 +117,7 @@ public class MainActivity extends Activity {
     }
     private void render() {
         layoutKey=layoutKey();
-        currentLabels.clear(); sims=0;
+        stopPreview(); currentLabels.clear(); previewButtons.clear(); sims=0;
         ScrollView scroll=new ScrollView(this); scroll.setFillViewport(true); scroll.setBackgroundColor(BG);
         page=new LinearLayout(this); page.setOrientation(LinearLayout.VERTICAL); page.setPadding(dp(22),dp(12),dp(22),dp(24));
         scroll.addView(page,new ScrollView.LayoutParams(-1,-2)); setContentView(scroll);
@@ -192,6 +194,7 @@ public class MainActivity extends Activity {
         Button choose=button("Choose ringtone","Choose ringtone for "+line,true,()->choose(h,line));
         choose.setEnabled(write); add(card,choose,12);
         Button preview=button("Preview ringtone","Preview ringtone for "+line,false,()->preview(h,line));
+        preview.setTag(line); previewButtons.put(h,preview);
         add(card,preview,3);
         Button reset=button("Use phone default","Use phone default ringtone for "+line,false,()->new AlertDialog.Builder(this)
                 .setTitle("Use phone default?").setMessage(line+" will follow your phone's main ringtone setting.")
@@ -300,13 +303,15 @@ public class MainActivity extends Activity {
         return a.toString().replace("content://0@","content://").equals(b.toString().replace("content://0@","content://"));
     }
     private void preview(PhoneAccountHandle h,String line) {
-        if(playing!=null) { stopPreview(); announce("Preview stopped."); return; }
+        // Pressing the playing SIM's button stops it; another SIM's button switches to that SIM.
+        if(playing!=null&&h.equals(playingFor)) { stopPreview(); announce("Preview stopped."); return; }
         stopPreview();
         try {
             Uri uri=current(h); if(uri==null) { announce(line+" is silent."); return; }
             playing=RingtoneManager.getRingtone(this,uri);
             if(playing==null) { announce("This sound cannot be previewed."); return; }
             playing.setLooping(false); playing.play();
+            playingFor=h; previewLabel(h,true);
             announce("Previewing "+line+".");
             handler.postDelayed(this::stopPreview,8000);
         } catch(RuntimeException e) { stopPreview(); announce("Could not preview this ringtone."); }
@@ -314,6 +319,13 @@ public class MainActivity extends Activity {
     private void stopPreview() {
         handler.removeCallbacksAndMessages(null);
         if(playing!=null) { try { playing.stop(); } catch(RuntimeException ignored) { } finally { playing=null; } }
+        if(playingFor!=null) { previewLabel(playingFor,false); playingFor=null; }
+    }
+    private void previewLabel(PhoneAccountHandle h,boolean active) {
+        Button b=previewButtons.get(h);
+        if(b==null) return;
+        b.setText(active?"Stop preview":"Preview ringtone");
+        b.setContentDescription((active?"Stop preview for ":"Preview ringtone for ")+b.getTag());
     }
     private void announce(String value) {
         boolean repeat=value.equals(statusText);

@@ -15,7 +15,7 @@ Download the APK from [Releases](https://github.com/kieranlittle667/sim-ringtone
 3. Choose a ringtone under each SIM using the system sound picker.
 4. Call each SIM from another phone to check the result.
 
-Preview plays for up to eight seconds. Tap Preview again to stop it. **Use phone default** removes that SIM's override after confirmation.
+Preview plays for up to eight seconds. While it's playing, the button changes to **Stop preview**. **Use phone default** removes that SIM's override after confirmation.
 
 Use built-in sounds or local audio added to Android's ringtone library. Arbitrary files, streaming URLs and third-party content-provider selections aren't accepted. Removing a custom audio file later can stop that ringtone working.
 
