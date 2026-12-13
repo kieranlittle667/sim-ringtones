@@ -76,7 +76,10 @@ public class MainActivity extends Activity {
     private Button button(String value,String description,boolean primary,Runnable action) {
         Button b=new Button(this); b.setText(value); b.setAllCaps(false); b.setTextSize(16);
         b.setMinHeight(dp(52)); b.setMinimumHeight(dp(52)); b.setPadding(dp(16),dp(12),dp(16),dp(12));
-        b.setTextColor(primary?BG:ACCENT); b.setBackgroundTintList(ColorStateList.valueOf(primary?ACCENT:0xff2b4039));
+        // Dim disabled buttons so they don't look the same as enabled ones.
+        int[][] states={{-android.R.attr.state_enabled},{}};
+        b.setTextColor(new ColorStateList(states,new int[]{0xff7f918a,primary?BG:ACCENT}));
+        b.setBackgroundTintList(new ColorStateList(states,new int[]{0xff26332f,primary?ACCENT:0xff2b4039}));
         b.setContentDescription(description); b.setOnClickListener(v->action.run()); return b;
     }
     private void render() {
@@ -96,8 +99,8 @@ public class MainActivity extends Activity {
             LinearLayout ready=new LinearLayout(this); ready.setOrientation(LinearLayout.VERTICAL);
             ready.setPadding(dp(16),dp(12),dp(16),dp(12)); ready.setBackground(surface(0xff203a31,16));
             add(ready,text("Setup",16,ACCENT,true),0);
-            if(!phone) add(ready,button("Allow SIM access","Allow access to SIM names",true,()->requestPermissions(new String[]{Manifest.permission.READ_PHONE_STATE,Manifest.permission.READ_PHONE_NUMBERS},10)),8);
-            if(!write) add(ready,button("Allow ringtone changes","Allow SIM Ringtones to change system settings",true,()->startActivity(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,Uri.parse("package:"+getPackageName())))),8);
+            if(!phone) add(ready,button("Allow SIM access","Allow SIM access to show SIM names",true,()->requestPermissions(new String[]{Manifest.permission.READ_PHONE_STATE,Manifest.permission.READ_PHONE_NUMBERS},10)),8);
+            if(!write) add(ready,button("Allow ringtone changes","Allow ringtone changes in Android settings",true,()->startActivity(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,Uri.parse("package:"+getPackageName())))),8);
             add(page,ready,20);
         }
         if(phone) {
@@ -120,9 +123,9 @@ public class MainActivity extends Activity {
         CheckBox automatic=new CheckBox(this); automatic.setText("Check for updates automatically"); automatic.setContentDescription("Check for updates automatically"); automatic.setTextSize(16); automatic.setTextColor(TEXT);
         automatic.setButtonTintList(ColorStateList.valueOf(ACCENT)); automatic.setMinHeight(dp(52)); automatic.setPadding(dp(4),dp(8),dp(4),dp(8)); add(page,automatic,8);
         TextView updateStatus=text("",15,MUTED,false); updateStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); add(page,updateStatus,8);
-        Button check=button("Check for updates","Check for SIM Ringtones updates",false,()->{}); add(page,check,8);
+        Button check=button("Check for updates","Check for updates",false,()->{}); add(page,check,8);
         TextView notes=text("",14,MUTED,false); add(page,notes,8);
-        Button action=button("Download update","Download SIM Ringtones update",true,()->{}); add(page,action,8);
+        Button action=button("Download update","Download update",true,()->{}); add(page,action,8);
         updates.bind(updateStatus,notes,check,action,automatic);
     }
     private int slot(PhoneAccountHandle h) {
