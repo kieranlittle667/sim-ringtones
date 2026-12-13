@@ -32,6 +32,7 @@ public class MainActivity extends Activity {
     private PhoneAccountHandle pending;
     private String pendingLabel;
     private String statusText="";
+    private String layoutKey;
     private int sims;
     private UpdateController updates;
 
@@ -55,7 +56,7 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         // Refresh after returning from permissions or the system picker.
-        render();
+        refresh();
         updates.onResume();
     }
     @Override protected void onDestroy() { updates.close(); super.onDestroy(); }
@@ -79,7 +80,38 @@ public class MainActivity extends Activity {
         b.setTextColor(primary?BG:ACCENT); b.setBackgroundTintList(ColorStateList.valueOf(primary?ACCENT:0xff2b4039));
         b.setContentDescription(description); b.setOnClickListener(v->action.run()); return b;
     }
+    private boolean hasPhoneAccess() {
+        return checkSelfPermission(Manifest.permission.READ_PHONE_STATE)==PackageManager.PERMISSION_GRANTED
+                &&checkSelfPermission(Manifest.permission.READ_PHONE_NUMBERS)==PackageManager.PERMISSION_GRANTED;
+    }
+    private List<PhoneAccountHandle> simAccounts(TelecomManager telecom) {
+        List<PhoneAccountHandle> handles=new ArrayList<>(telecom.getCallCapablePhoneAccounts());
+        handles.removeIf(h->{ PhoneAccount a=telecom.getPhoneAccount(h); return a==null||!a.hasCapabilities(PhoneAccount.CAPABILITY_SIM_SUBSCRIPTION); });
+        handles.sort(Comparator.comparingInt(this::slot));
+        return handles;
+    }
+    // Everything that decides which controls are shown. If it hasn't changed,
+    // the screen is updated in place so screen reader focus isn't lost.
+    private String layoutKey() {
+        boolean phone=hasPhoneAccess();
+        StringBuilder key=new StringBuilder().append(phone).append(Settings.System.canWrite(this));
+        if(phone) {
+            try {
+                TelecomManager telecom=getSystemService(TelecomManager.class);
+                for(PhoneAccountHandle h:simAccounts(telecom)) key.append('\n').append(h.getId()).append('\n').append(label(h,telecom.getPhoneAccount(h)));
+            } catch(RuntimeException | LinkageError e) { key.append("\nunavailable"); }
+        }
+        return key.toString();
+    }
+    private void refresh() {
+        String key=layoutKey();
+        if(page==null||!key.equals(layoutKey)) { render(); return; }
+        for(Map.Entry<PhoneAccountHandle,TextView> entry:currentLabels.entrySet()) {
+            try { entry.getValue().setText(summary(entry.getKey())); } catch(RuntimeException ignored) { }
+        }
+    }
     private void render() {
+        layoutKey=layoutKey();
         currentLabels.clear(); sims=0;
         ScrollView scroll=new ScrollView(this); scroll.setFillViewport(true); scroll.setBackgroundColor(BG);
         page=new LinearLayout(this); page.setOrientation(LinearLayout.VERTICAL); page.setPadding(dp(22),dp(12),dp(22),dp(24));
@@ -89,8 +121,7 @@ public class MainActivity extends Activity {
             v.setPadding(inset.left,inset.top,inset.right,inset.bottom); return i;
         }); scroll.requestApplyInsets();
         TextView title=text("SIM Ringtones",32,TEXT,true); title.setAccessibilityHeading(true); add(page,title,12);
-        boolean phone=checkSelfPermission(Manifest.permission.READ_PHONE_STATE)==PackageManager.PERMISSION_GRANTED
-                &&checkSelfPermission(Manifest.permission.READ_PHONE_NUMBERS)==PackageManager.PERMISSION_GRANTED;
+        boolean phone=hasPhoneAccess();
         boolean write=Settings.System.canWrite(this);
         if(!phone||!write) {
             LinearLayout ready=new LinearLayout(this); ready.setOrientation(LinearLayout.VERTICAL);
@@ -103,16 +134,13 @@ public class MainActivity extends Activity {
         if(phone) {
             try {
                 TelecomManager telecom=getSystemService(TelecomManager.class);
-                List<PhoneAccountHandle> handles=new ArrayList<>(telecom.getCallCapablePhoneAccounts());
-                handles.removeIf(h->{ PhoneAccount a=telecom.getPhoneAccount(h); return a==null||!a.hasCapabilities(PhoneAccount.CAPABILITY_SIM_SUBSCRIPTION); });
-                handles.sort(Comparator.comparingInt(this::slot));
-                for(PhoneAccountHandle h:handles) { addSim(h,telecom.getPhoneAccount(h),write); sims++; }
+                for(PhoneAccountHandle h:simAccounts(telecom)) { addSim(h,telecom.getPhoneAccount(h),write); sims++; }
                 if(sims==0) add(page,text("No active voice SIMs. Enable a SIM in Android settings, then refresh.",17,TEXT,false),20);
             } catch(RuntimeException | LinkageError e) { statusText="Could not load SIMs. Check SIM permissions and refresh."; }
         }
         status=text(statusText,15,MUTED,false); status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         status.setVisibility(statusText.isEmpty()?View.GONE:View.VISIBLE); add(page,status,20);
-        add(page,button("Refresh SIMs","Refresh SIMs and current ringtones",false,()->{render();announce("SIM list refreshed");}),12);
+        add(page,button("Refresh SIMs","Refresh SIMs and current ringtones",false,()->{refresh();announce("SIM list refreshed");}),12);
         addUpdates();
     }
     private void addUpdates() {
@@ -155,7 +183,8 @@ public class MainActivity extends Activity {
         LinearLayout card=new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(18),dp(16),dp(18),dp(16)); card.setBackground(surface(CARD,22));
         TextView heading=text(line,21,TEXT,true); heading.setAccessibilityHeading(true); add(card,heading,0);
-        TextView choice=text(summary(h),16,MUTED,false); choice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        // Not a live region: the status message already reads out the new ringtone.
+        TextView choice=text(summary(h),16,MUTED,false);
         currentLabels.put(h,choice); add(card,choice,5);
         Button choose=button("Choose ringtone","Choose ringtone for "+line,true,()->choose(h,line));
         choose.setEnabled(write); add(card,choose,12);
@@ -283,8 +312,20 @@ public class MainActivity extends Activity {
         handler.removeCallbacksAndMessages(null);
         if(playing!=null) { try { playing.stop(); } catch(RuntimeException ignored) { } finally { playing=null; } }
     }
-    private void announce(String value) { statusText=value; if(status!=null) { status.setVisibility(value.isEmpty()?View.GONE:View.VISIBLE); status.setText(value); } }
+    private void announce(String value) {
+        boolean repeat=value.equals(statusText);
+        statusText=value;
+        TextView view=status;
+        if(view==null) return;
+        view.setVisibility(value.isEmpty()?View.GONE:View.VISIBLE);
+        if(repeat&&!value.isEmpty()) {
+            // A live region is only read out when its text changes, so clear it
+            // first to make a repeated message, such as a second refresh, heard.
+            view.setText("");
+            view.post(()->{ if(value.equals(statusText)) view.setText(value); });
+        } else view.setText(value);
+    }
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results) {
-        super.onRequestPermissionsResult(request,permissions,results); render();
+        super.onRequestPermissionsResult(request,permissions,results); refresh();
     }
 }
