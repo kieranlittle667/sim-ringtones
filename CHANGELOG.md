@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.4 — 14 December 2026
+
+### Fixed
+
+- **Refresh SIMs** now reports when it cannot read the current ringtones. The next refresh reloads the full SIM list.
+
 ## 0.3.3 — 13 December 2026
 
 ### Changed
