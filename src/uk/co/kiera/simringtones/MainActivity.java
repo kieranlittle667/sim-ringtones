@@ -33,6 +33,7 @@ public class MainActivity extends Activity {
     private final Map<PhoneAccountHandle,Button> previewButtons=new HashMap<>();
     private PhoneAccountHandle pending;
     private String pendingLabel;
+    private static final String LOAD_ERROR="Could not load SIMs. Check SIM permissions and refresh.";
     private String statusText="";
     private String layoutKey;
     private int sims;
@@ -108,15 +109,26 @@ public class MainActivity extends Activity {
         }
         return key.toString();
     }
-    private void refresh() {
+    private boolean refresh() {
         String key=layoutKey();
-        if(page==null||!key.equals(layoutKey)) { render(); return; }
-        for(Map.Entry<PhoneAccountHandle,TextView> entry:currentLabels.entrySet()) {
-            try { entry.getValue().setText(summary(entry.getKey())); } catch(RuntimeException ignored) { }
+        if(page==null||!key.equals(layoutKey)) {
+            render();
+            if(layoutKey==null) announce(LOAD_ERROR);
+            return layoutKey!=null;
         }
+        for(Map.Entry<PhoneAccountHandle,TextView> entry:currentLabels.entrySet()) {
+            try { entry.getValue().setText(summary(entry.getKey())); }
+            catch(RuntimeException | LinkageError e) {
+                layoutKey=null;
+                announce(LOAD_ERROR);
+                return false;
+            }
+        }
+        return true;
     }
     private void render() {
         layoutKey=layoutKey();
+        if(LOAD_ERROR.equals(statusText)) statusText="";
         stopPreview(); currentLabels.clear(); previewButtons.clear(); sims=0;
         ScrollView scroll=new ScrollView(this); scroll.setFillViewport(true); scroll.setBackgroundColor(BG);
         page=new LinearLayout(this); page.setOrientation(LinearLayout.VERTICAL); page.setPadding(dp(22),dp(12),dp(22),dp(24));
@@ -141,11 +153,17 @@ public class MainActivity extends Activity {
                 TelecomManager telecom=getSystemService(TelecomManager.class);
                 for(PhoneAccountHandle h:simAccounts(telecom)) { addSim(h,telecom.getPhoneAccount(h),write); sims++; }
                 if(sims==0) add(page,text("No active voice SIMs. Enable a SIM in Android settings, then refresh.",17,TEXT,false),20);
-            } catch(RuntimeException | LinkageError e) { statusText="Could not load SIMs. Check SIM permissions and refresh."; }
+            } catch(RuntimeException | LinkageError e) {
+                // Retry a partial or failed load even if the SIM list hasn't changed.
+                layoutKey=null;
+                statusText=LOAD_ERROR;
+            }
         }
         status=text(statusText,15,MUTED,false); status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         status.setVisibility(statusText.isEmpty()?View.GONE:View.VISIBLE); add(page,status,20);
-        add(page,button("Refresh SIMs","Refresh SIMs and current ringtones",false,()->{refresh();announce("SIM list refreshed");}),12);
+        add(page,button("Refresh SIMs","Refresh SIMs and current ringtones",false,()->{
+            if(refresh()) announce(hasPhoneAccess()?"SIM list refreshed":"Allow SIM access first.");
+        }),12);
         addUpdates();
     }
     private void addUpdates() {
